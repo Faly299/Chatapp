@@ -1,0 +1,1511 @@
+<!DOCTYPE html>
+<html lang="mg">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ChatApp - Production Ready</title>
+    
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* Loading Screen */
+        .loading-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100vh;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+            transition: opacity 0.5s;
+        }
+
+        .loading-screen.hide {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .loader {
+            width: 60px;
+            height: 60px;
+            border: 5px solid rgba(255,255,255,0.3);
+            border-top-color: white;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .loading-text {
+            color: white;
+            margin-top: 20px;
+            font-size: 18px;
+        }
+
+        /* Auth Screen */
+        .auth-container {
+            min-height: 100vh;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .auth-container.active {
+            display: flex;
+        }
+
+        .auth-container::before {
+            content: '';
+            position: absolute;
+            width: 500px;
+            height: 500px;
+            border-radius: 50%;
+            background: rgba(255,255,255,0.1);
+            top: -200px;
+            right: -200px;
+            animation: float 6s ease-in-out infinite;
+        }
+
+        .auth-container::after {
+            content: '';
+            position: absolute;
+            width: 400px;
+            height: 400px;
+            border-radius: 50%;
+            background: rgba(255,255,255,0.1);
+            bottom: -150px;
+            left: -150px;
+            animation: float 8s ease-in-out infinite reverse;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0) rotate(0deg); }
+            50% { transform: translateY(-30px) rotate(10deg); }
+        }
+
+        .auth-box {
+            background: white;
+            border-radius: 30px;
+            box-shadow: 0 30px 80px rgba(0,0,0,0.3);
+            padding: 50px 40px;
+            width: 100%;
+            max-width: 450px;
+            position: relative;
+            z-index: 1;
+            animation: slideUp 0.5s ease;
+        }
+
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateY(50px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .auth-logo {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .auth-logo-icon {
+            width: 80px;
+            height: 80px;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 40px;
+            margin: 0 auto 15px;
+            box-shadow: 0 10px 30px rgba(102, 126, 234, 0.4);
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+
+        .auth-title {
+            font-size: 28px;
+            color: #2c3e50;
+            font-weight: 700;
+            text-align: center;
+            margin-bottom: 10px;
+        }
+
+        .auth-subtitle {
+            text-align: center;
+            color: #7f8c8d;
+            font-size: 14px;
+            margin-bottom: 30px;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-label {
+            display: block;
+            color: #2c3e50;
+            font-size: 14px;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+
+        .form-input {
+            width: 100%;
+            padding: 14px 20px;
+            border: 2px solid #e0e0e0;
+            border-radius: 12px;
+            font-size: 15px;
+            transition: all 0.3s;
+            background: #f8f9fa;
+        }
+
+        .form-input:focus {
+            outline: none;
+            border-color: #667eea;
+            background: white;
+            box-shadow: 0 0 20px rgba(102, 126, 234, 0.1);
+        }
+
+        .form-input.error {
+            border-color: #e74c3c;
+        }
+
+        .error-message {
+            color: #e74c3c;
+            font-size: 12px;
+            margin-top: 5px;
+            display: none;
+            padding: 8px 12px;
+            background: #fee;
+            border-radius: 8px;
+        }
+
+        .error-message.show {
+            display: block;
+        }
+
+        .success-message {
+            color: #27ae60;
+            font-size: 12px;
+            margin-top: 5px;
+            display: none;
+            padding: 8px 12px;
+            background: #efd;
+            border-radius: 8px;
+        }
+
+        .success-message.show {
+            display: block;
+        }
+
+        .password-toggle {
+            position: relative;
+        }
+
+        .toggle-password {
+            position: absolute;
+            right: 15px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: none;
+            border: none;
+            cursor: pointer;
+            font-size: 20px;
+            opacity: 0.6;
+            transition: opacity 0.3s;
+        }
+
+        .toggle-password:hover {
+            opacity: 1;
+        }
+
+        .submit-btn {
+            width: 100%;
+            padding: 15px;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 8px 20px rgba(102, 126, 234, 0.4);
+            margin-top: 10px;
+        }
+
+        .submit-btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 30px rgba(102, 126, 234, 0.6);
+        }
+
+        .submit-btn:active {
+            transform: translateY(0);
+        }
+
+        .submit-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .divider {
+            display: flex;
+            align-items: center;
+            margin: 25px 0;
+            color: #95a5a6;
+            font-size: 14px;
+        }
+
+        .divider::before,
+        .divider::after {
+            content: '';
+            flex: 1;
+            height: 1px;
+            background: #e0e0e0;
+        }
+
+        .divider span {
+            padding: 0 15px;
+        }
+
+        .social-login {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 25px;
+        }
+
+        .social-btn {
+            flex: 1;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 12px;
+            background: white;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all 0.3s;
+        }
+
+        .social-btn:hover:not(:disabled) {
+            border-color: #667eea;
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(0,0,0,0.1);
+        }
+
+        .social-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .social-btn.google {
+            color: #4285f4;
+        }
+
+        .auth-footer {
+            text-align: center;
+            margin-top: 25px;
+            color: #7f8c8d;
+            font-size: 14px;
+        }
+
+        .auth-link {
+            color: #667eea;
+            font-weight: 600;
+            cursor: pointer;
+            text-decoration: none;
+            transition: color 0.3s;
+        }
+
+        .auth-link:hover {
+            color: #764ba2;
+            text-decoration: underline;
+        }
+
+        /* Chat Container */
+        .chat-container {
+            display: none;
+            height: 100vh;
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+
+        .chat-container.active {
+            display: flex;
+        }
+
+        .sidebar {
+            width: 320px;
+            background: linear-gradient(180deg, #2c3e50 0%, #34495e 100%);
+            display: flex;
+            flex-direction: column;
+            border-right: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .sidebar-header {
+            padding: 20px;
+            background: rgba(0,0,0,0.2);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .user-profile {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .avatar {
+            width: 45px;
+            height: 45px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            font-size: 18px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            cursor: pointer;
+            transition: transform 0.2s;
+            overflow: hidden;
+        }
+
+        .avatar img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .avatar:hover {
+            transform: scale(1.1);
+        }
+
+        .user-info h3 {
+            color: white;
+            font-size: 16px;
+            margin-bottom: 2px;
+            max-width: 150px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .user-status {
+            color: #7bed9f;
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #7bed9f;
+            animation: pulse-dot 2s infinite;
+        }
+
+        @keyframes pulse-dot {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .header-actions {
+            display: flex;
+            gap: 10px;
+        }
+
+        .icon-btn {
+            width: 35px;
+            height: 35px;
+            border-radius: 50%;
+            background: rgba(255,255,255,0.1);
+            border: none;
+            color: white;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s;
+        }
+
+        .icon-btn:hover {
+            background: rgba(255,255,255,0.2);
+            transform: rotate(90deg);
+        }
+
+        .search-container {
+            padding: 15px;
+            background: rgba(0,0,0,0.1);
+        }
+
+        .search-box {
+            width: 100%;
+            padding: 12px 15px;
+            border-radius: 25px;
+            border: none;
+            background: rgba(255,255,255,0.1);
+            color: white;
+            font-size: 14px;
+            outline: none;
+            transition: all 0.3s;
+        }
+
+        .search-box::placeholder {
+            color: rgba(255,255,255,0.5);
+        }
+
+        .search-box:focus {
+            background: rgba(255,255,255,0.15);
+            box-shadow: 0 0 20px rgba(102, 126, 234, 0.4);
+        }
+
+        .chat-list {
+            flex: 1;
+            overflow-y: auto;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(255,255,255,0.2) transparent;
+        }
+
+        .chat-list::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .chat-list::-webkit-scrollbar-thumb {
+            background: rgba(255,255,255,0.2);
+            border-radius: 3px;
+        }
+
+        .chat-item {
+            padding: 15px 20px;
+            display: flex;
+            gap: 12px;
+            cursor: pointer;
+            transition: all 0.2s;
+            border-left: 3px solid transparent;
+        }
+
+        .chat-item:hover {
+            background: rgba(255,255,255,0.05);
+            border-left-color: #667eea;
+        }
+
+        .chat-item.active {
+            background: rgba(102, 126, 234, 0.2);
+            border-left-color: #667eea;
+        }
+
+        .chat-avatar {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #f093fb, #f5576c);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            flex-shrink: 0;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+        }
+
+        .chat-info {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .chat-header {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 5px;
+        }
+
+        .chat-name {
+            color: white;
+            font-weight: 600;
+            font-size: 15px;
+        }
+
+        .chat-time {
+            color: rgba(255,255,255,0.5);
+            font-size: 12px;
+        }
+
+        .chat-preview {
+            color: rgba(255,255,255,0.6);
+            font-size: 13px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .main-chat {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: #f5f6fa;
+        }
+
+        .chat-header-main {
+            padding: 20px 25px;
+            background: white;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+        }
+
+        .chat-user-info {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .chat-user-details h3 {
+            font-size: 18px;
+            color: #2c3e50;
+            margin-bottom: 3px;
+        }
+
+        .chat-user-status-main {
+            color: #7bed9f;
+            font-size: 13px;
+        }
+
+        .chat-actions {
+            display: flex;
+            gap: 10px;
+        }
+
+        .action-btn {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: #f5f6fa;
+            border: none;
+            color: #2c3e50;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s;
+            font-size: 18px;
+        }
+
+        .action-btn:hover {
+            background: #667eea;
+            color: white;
+            transform: scale(1.1);
+        }
+
+        .messages-container {
+            flex: 1;
+            overflow-y: auto;
+            padding: 25px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            background: linear-gradient(135deg, #f5f6fa 0%, #e8eaf6 100%);
+        }
+
+        .message {
+            display: flex;
+            gap: 12px;
+            animation: messageSlide 0.3s ease;
+        }
+
+        @keyframes messageSlide {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .message.sent {
+            flex-direction: row-reverse;
+        }
+
+        .message-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            flex-shrink: 0;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            overflow: hidden;
+        }
+
+        .message-avatar img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .message-content {
+            max-width: 60%;
+        }
+
+        .message-bubble {
+            padding: 12px 18px;
+            border-radius: 20px;
+            word-wrap: break-word;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+        }
+
+        .message.received .message-bubble {
+            background: white;
+            color: #2c3e50;
+            border-bottom-left-radius: 4px;
+        }
+
+        .message.sent .message-bubble {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            border-bottom-right-radius: 4px;
+        }
+
+        .message-time {
+            font-size: 11px;
+            color: rgba(0,0,0,0.4);
+            margin-top: 5px;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .message.sent .message-time {
+            color: rgba(255,255,255,0.7);
+            justify-content: flex-end;
+        }
+
+        .date-separator {
+            text-align: center;
+            margin: 20px 0;
+        }
+
+        .date-separator span {
+            background: #dfe4ea;
+            padding: 5px 15px;
+            border-radius: 15px;
+            color: #57606f;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .input-area {
+            padding: 20px 25px;
+            background: white;
+            border-top: 1px solid #e0e0e0;
+            display: flex;
+            gap: 15px;
+            align-items: center;
+        }
+
+        .attach-btn {
+            width: 45px;
+            height: 45px;
+            border-radius: 50%;
+            background: #f5f6fa;
+            border: none;
+            color: #667eea;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s;
+            font-size: 20px;
+        }
+
+        .attach-btn:hover {
+            background: #667eea;
+            color: white;
+            transform: rotate(90deg);
+        }
+
+        .message-input {
+            flex: 1;
+            padding: 14px 20px;
+            border-radius: 25px;
+            border: 2px solid #e0e0e0;
+            font-size: 15px;
+            outline: none;
+            transition: all 0.3s;
+            background: #f5f6fa;
+        }
+
+        .message-input:focus {
+            border-color: #667eea;
+            background: white;
+            box-shadow: 0 0 20px rgba(102, 126, 234, 0.1);
+        }
+
+        .send-btn {
+            width: 45px;
+            height: 45px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            border: none;
+            color: white;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s;
+            font-size: 20px;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .send-btn:hover {
+            transform: scale(1.1);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.6);
+        }
+
+        .welcome-screen {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 40px;
+            text-align: center;
+        }
+
+        .welcome-icon {
+            font-size: 120px;
+            margin-bottom: 30px;
+            animation: float-icon 3s ease-in-out infinite;
+        }
+
+        @keyframes float-icon {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-20px); }
+        }
+
+        .welcome-title {
+            font-size: 32px;
+            color: #2c3e50;
+            margin-bottom: 15px;
+            font-weight: 700;
+        }
+
+        .welcome-text {
+            font-size: 16px;
+            color: #7f8c8d;
+            max-width: 400px;
+        }
+
+        .logout-btn {
+            background: rgba(231, 76, 60, 0.1);
+            color: #e74c3c;
+        }
+
+        .logout-btn:hover {
+            background: #e74c3c;
+            color: white;
+        }
+
+        .spinner {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(255,255,255,0.3);
+            border-radius: 50%;
+            border-top-color: white;
+            animation: spin 1s linear infinite;
+        }
+
+        /* Toast Notification */
+        .toast {
+            position: fixed;
+            bottom: 30px;
+            right: 30px;
+            background: white;
+            padding: 15px 20px;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            display: none;
+            align-items: center;
+            gap: 12px;
+            z-index: 10000;
+            animation: slideIn 0.3s ease;
+        }
+
+        .toast.show {
+            display: flex;
+        }
+
+        .toast.success {
+            border-left: 4px solid #27ae60;
+        }
+
+        .toast.error {
+            border-left: 4px solid #e74c3c;
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(400px);
+            }
+            to {
+                transform: translateX(0);
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Loading Screen -->
+    <div class="loading-screen" id="loadingScreen">
+        <div class="loader"></div>
+        <div class="loading-text">Miandry kely...</div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div class="toast" id="toast">
+        <span id="toastIcon"></span>
+        <span id="toastMessage"></span>
+    </div>
+
+    <!-- Auth Screen -->
+    <div class="auth-container" id="authContainer">
+        <div class="auth-box">
+            <!-- Login Form -->
+            <div id="loginForm">
+                <div class="auth-logo">
+                    <div class="auth-logo-icon">💬</div>
+                    <h1 class="auth-title">Tonga soa!</h1>
+                    <p class="auth-subtitle">Hiditra amin'ny kaontinao</p>
+                </div>
+
+                <div class="social-login">
+                    <button class="social-btn google" onclick="loginWithGoogle()" id="googleLoginBtn">
+                        <svg width="20" height="20" viewBox="0 0 24 24">
+                            <path fill="#4285f4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                            <path fill="#34a853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                            <path fill="#fbbc05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+                            <path fill="#ea4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+                        </svg>
+                        Google
+                    </button>
+                </div>
+
+                <div class="divider"><span>na</span></div>
+
+                <form onsubmit="handleLogin(event)">
+                    <div class="form-group">
+                        <label class="form-label">Email</label>
+                        <input type="email" class="form-input" id="loginEmail" placeholder="email@example.com" required>
+                        <div class="error-message" id="loginError"></div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Teny miafina</label>
+                        <div class="password-toggle">
+                            <input type="password" class="form-input" id="loginPassword" placeholder="••••••••" required>
+                            <button type="button" class="toggle-password" onclick="togglePassword('loginPassword')">👁️</button>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="submit-btn" id="loginBtn">Hiditra</button>
+                </form>
+
+                <div class="auth-footer">
+                    Tsy manana kaonty? <a class="auth-link" onclick="showSignup()">Hisoratra anarana</a>
+                </div>
+            </div>
+
+            <!-- Signup Form -->
+            <div id="signupForm" style="display: none;">
+                <div class="auth-logo">
+                    <div class="auth-logo-icon">💬</div>
+                    <h1 class="auth-title">Mamorona kaonty</h1>
+                    <p class="auth-subtitle">Feno ny formulaire etsy ambany</p>
+                </div>
+
+                <div class="social-login">
+                    <button class="social-btn google" onclick="signupWithGoogle()" id="googleSignupBtn">
+                        <svg width="20" height="20" viewBox="0 0 24 24">
+                            <path fill="#4285f4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                            <path fill="#34a853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                            <path fill="#fbbc05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+                            <path fill="#ea4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+                        </svg>
+                        Google
+                    </button>
+                </div>
+
+                <div class="divider"><span>na</span></div>
+
+                <form onsubmit="handleSignup(event)">
+                    <div class="form-group">
+                        <label class="form-label">Anarana feno</label>
+                        <input type="text" class="form-input" id="signupName" placeholder="Rakoto Andrianina" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Email</label>
+                        <input type="email" class="form-input" id="signupEmail" placeholder="email@example.com" required>
+                        <div class="error-message" id="signupError"></div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Teny miafina</label>
+                        <div class="password-toggle">
+                            <input type="password" class="form-input" id="signupPassword" placeholder="••••••••" required minlength="6">
+                            <button type="button" class="toggle-password" onclick="togglePassword('signupPassword')">👁️</button>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="submit-btn" id="signupBtn">Hisoratra anarana</button>
+                </form>
+
+                <div class="auth-footer">
+                    Efa manana kaonty? <a class="auth-link" onclick="showLogin()">Hiditra</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Chat Container -->
+    <div class="chat-container" id="chatContainer">
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <div class="user-profile">
+                    <div class="avatar" id="userAvatar"></div>
+                    <div class="user-info">
+                        <h3 id="userName">User</h3>
+                        <div class="user-status">
+                            <span class="status-dot"></span>
+                            En ligne
+                        </div>
+                    </div>
+                </div>
+                <div class="header-actions">
+                    <button class="icon-btn" title="Nouveau">✏️</button>
+                    <button class="icon-btn logout-btn" onclick="logout()" title="Hivoaka">🚪</button>
+                </div>
+            </div>
+
+            <div class="search-container">
+                <input type="text" class="search-box" placeholder="🔍 Hitady..." id="searchBox">
+            </div>
+
+            <div class="chat-list" id="chatList"></div>
+        </div>
+
+        <div class="main-chat" id="mainChat">
+            <div class="welcome-screen">
+                <div class="welcome-icon">💬</div>
+                <h1 class="welcome-title">Tonga soa!</h1>
+                <p class="welcome-text">Safidio olona iray eo amin'ny liste ka manomboka miresaka!</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ========== FIREBASE CONFIG ==========
+        // IMPORTANT: Soloy ity amin'ny config-nao avy amin'ny Firebase Console
+        const firebaseConfig = {
+            apiKey: "YOUR_API_KEY",
+            authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+            databaseURL: "https://YOUR_PROJECT_ID.firebaseio.com",
+            projectId: "YOUR_PROJECT_ID",
+            storageBucket: "YOUR_PROJECT_ID.appspot.com",
+            messagingSenderId: "YOUR_SENDER_ID",
+            appId: "YOUR_APP_ID"
+        };
+
+        // Initialize Firebase
+        let app, auth, database;
+        try {
+            app = firebase.initializeApp(firebaseConfig);
+            auth = firebase.auth();
+            database = firebase.database();
+            console.log('✅ Firebase initialized');
+        } catch (error) {
+            console.error('❌ Firebase error:', error);
+            showToast('⚠️ Firebase tsy voaset. Jereo ny console.', 'error');
+        }
+
+        // ========== GLOBAL VARIABLES ==========
+        let currentUser = null;
+        let currentChatId = null;
+        let chatsListener = null;
+        let messagesListener = null;
+
+        // ========== AUTHENTICATION ==========
+        
+        // Check auth state
+        auth.onAuthStateChanged(user => {
+            hideLoading();
+            
+            if (user) {
+                currentUser = {
+                    uid: user.uid,
+                    email: user.email,
+                    name: user.displayName || user.email.split('@')[0],
+                    photo: user.photoURL,
+                    avatar: (user.displayName || user.email)[0].toUpperCase()
+                };
+                
+                // Update user in database
+                database.ref('users/' + user.uid).set({
+                    name: currentUser.name,
+                    email: currentUser.email,
+                    photo: currentUser.photo,
+                    lastSeen: firebase.database.ServerValue.TIMESTAMP,
+                    online: true
+                });
+                
+                // Set offline on disconnect
+                database.ref('users/' + user.uid + '/online').onDisconnect().set(false);
+                
+                showChatApp();
+            } else {
+                showAuth();
+            }
+        });
+
+        // Toggle password visibility
+        function togglePassword(inputId) {
+            const input = document.getElementById(inputId);
+            input.type = input.type === 'password' ? 'text' : 'password';
+        }
+
+        // Show/Hide forms
+        function showSignup() {
+            document.getElementById('loginForm').style.display = 'none';
+            document.getElementById('signupForm').style.display = 'block';
+        }
+
+        function showLogin() {
+            document.getElementById('signupForm').style.display = 'none';
+            document.getElementById('loginForm').style.display = 'block';
+        }
+
+        // Email/Password Login
+        async function handleLogin(event) {
+            event.preventDefault();
+            
+            const email = document.getElementById('loginEmail').value;
+            const password = document.getElementById('loginPassword').value;
+            const btn = document.getElementById('loginBtn');
+            const errorDiv = document.getElementById('loginError');
+
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner"></span>';
+            errorDiv.classList.remove('show');
+
+            try {
+                await auth.signInWithEmailAndPassword(email, password);
+                showToast('✅ Tafiditra soa aman-tsara!', 'success');
+            } catch (error) {
+                console.error('Login error:', error);
+                errorDiv.textContent = getErrorMessage(error.code);
+                errorDiv.classList.add('show');
+                showToast('❌ ' + getErrorMessage(error.code), 'error');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = 'Hiditra';
+            }
+        }
+
+        // Email/Password Signup
+        async function handleSignup(event) {
+            event.preventDefault();
+            
+            const name = document.getElementById('signupName').value;
+            const email = document.getElementById('signupEmail').value;
+            const password = document.getElementById('signupPassword').value;
+            const btn = document.getElementById('signupBtn');
+            const errorDiv = document.getElementById('signupError');
+
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner"></span>';
+            errorDiv.classList.remove('show');
+
+            try {
+                const result = await auth.createUserWithEmailAndPassword(email, password);
+                
+                // Update profile
+                await result.user.updateProfile({
+                    displayName: name
+                });
+                
+                showToast('✅ Kaonty voaforona!', 'success');
+            } catch (error) {
+                console.error('Signup error:', error);
+                errorDiv.textContent = getErrorMessage(error.code);
+                errorDiv.classList.add('show');
+                showToast('❌ ' + getErrorMessage(error.code), 'error');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = 'Hisoratra anarana';
+            }
+        }
+
+        // Google Sign In
+        async function loginWithGoogle() {
+            const btn = document.getElementById('googleLoginBtn');
+            btn.disabled = true;
+            
+            try {
+                const provider = new firebase.auth.GoogleAuthProvider();
+                await auth.signInWithPopup(provider);
+                showToast('✅ Tafiditra miaraka amin\'ny Google!', 'success');
+            } catch (error) {
+                console.error('Google login error:', error);
+                showToast('❌ ' + getErrorMessage(error.code), 'error');
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        async function signupWithGoogle() {
+            await loginWithGoogle();
+        }
+
+        // Logout
+        async function logout() {
+            if (!confirm('Te-hivoaka ve hianao?')) return;
+            
+            try {
+                if (currentUser) {
+                    await database.ref('users/' + currentUser.uid + '/online').set(false);
+                }
+                await auth.signOut();
+                showToast('👋 Veloma!', 'success');
+            } catch (error) {
+                console.error('Logout error:', error);
+                showToast('❌ Tsy afaka nivoaka', 'error');
+            }
+        }
+
+        // Get error message in Malagasy
+        function getErrorMessage(code) {
+            const messages = {
+                'auth/email-already-in-use': 'Efa misy mampiasa io email io',
+                'auth/invalid-email': 'Email diso',
+                'auth/weak-password': 'Teny miafina malemy loatra',
+                'auth/user-not-found': 'Tsy hita ny kaonty',
+                'auth/wrong-password': 'Teny miafina diso',
+                'auth/too-many-requests': 'Andrana be loatra, andramo afaka fotoana kely',
+                'auth/network-request-failed': 'Tsy misy Internet',
+                'auth/popup-closed-by-user': 'Nakatona ny popup',
+                'auth/cancelled-popup-request': 'Najanona ny popup'
+            };
+            return messages[code] || 'Nisy olana, andramo indray';
+        }
+
+        // ========== UI FUNCTIONS ==========
+
+        function showLoading() {
+            document.getElementById('loadingScreen').classList.remove('hide');
+        }
+
+        function hideLoading() {
+            document.getElementById('loadingScreen').classList.add('hide');
+        }
+
+        function showAuth() {
+            document.getElementById('authContainer').classList.add('active');
+            document.getElementById('chatContainer').classList.remove('active');
+        }
+
+        function showChatApp() {
+            document.getElementById('authContainer').classList.remove('active');
+            document.getElementById('chatContainer').classList.add('active');
+            
+            // Update UI
+            document.getElementById('userName').textContent = currentUser.name;
+            const avatarEl = document.getElementById('userAvatar');
+            
+            if (currentUser.photo) {
+                avatarEl.innerHTML = `<img src="${currentUser.photo}" alt="${currentUser.name}">`;
+            } else {
+                avatarEl.textContent = currentUser.avatar;
+            }
+            
+            loadChats();
+        }
+
+        function showToast(message, type = 'success') {
+            const toast = document.getElementById('toast');
+            const icon = document.getElementById('toastIcon');
+            const msg = document.getElementById('toastMessage');
+            
+            icon.textContent = type === 'success' ? '✅' : '❌';
+            msg.textContent = message;
+            toast.className = 'toast show ' + type;
+            
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, 3000);
+        }
+
+        // ========== CHAT FUNCTIONS ==========
+
+        function loadChats() {
+            const chatList = document.getElementById('chatList');
+            chatList.innerHTML = '<div style="color: rgba(255,255,255,0.6); text-align: center; padding: 20px;">Mbola tsy misy resaka...</div>';
+            
+            // Listen to chats
+            if (chatsListener) chatsListener.off();
+            
+            chatsListener = database.ref('chats');
+            chatsListener.on('value', snapshot => {
+                chatList.innerHTML = '';
+                const chats = snapshot.val() || {};
+                
+                Object.keys(chats).forEach(chatId => {
+                    const chat = chats[chatId];
+                    if (chat.participants && chat.participants[currentUser.uid]) {
+                        renderChatItem(chatId, chat);
+                    }
+                });
+                
+                if (chatList.children.length === 0) {
+                    chatList.innerHTML = '<div style="color: rgba(255,255,255,0.6); text-align: center; padding: 20px;">Mbola tsy misy resaka...</div>';
+                }
+            });
+        }
+
+        function renderChatItem(chatId, chat) {
+            const chatList = document.getElementById('chatList');
+            const otherUserId = Object.keys(chat.participants).find(id => id !== currentUser.uid);
+            
+            if (!otherUserId) return;
+            
+            database.ref('users/' + otherUserId).once('value', userSnap => {
+                const user = userSnap.val();
+                if (!user) return;
+                
+                const chatItem = document.createElement('div');
+                chatItem.className = 'chat-item';
+                if (currentChatId === chatId) chatItem.classList.add('active');
+                
+                chatItem.onclick = () => openChat(chatId, otherUserId);
+                
+                const lastMsg = chat.lastMessage || {};
+                const time = lastMsg.timestamp ? formatTime(lastMsg.timestamp) : '';
+                
+                chatItem.innerHTML = `
+                    <div class="chat-avatar">${user.name[0]}</div>
+                    <div class="chat-info">
+                        <div class="chat-header">
+                            <span class="chat-name">${user.name}</span>
+                            <span class="chat-time">${time}</span>
+                        </div>
+                        <div class="chat-preview">${lastMsg.text || 'Manomboka resaka...'}</div>
+                    </div>
+                `;
+                
+                chatList.appendChild(chatItem);
+            });
+        }
+
+        function openChat(chatId, otherUserId) {
+            currentChatId = chatId;
+            
+            document.querySelectorAll('.chat-item').forEach(item => {
+                item.classList.remove('active');
+            });
+            event.currentTarget.classList.add('active');
+            
+            database.ref('users/' + otherUserId).once('value', userSnap => {
+                const user = userSnap.val();
+                if (!user) return;
+                
+                const mainChat = document.getElementById('mainChat');
+                mainChat.innerHTML = `
+                    <div class="chat-header-main">
+                        <div class="chat-user-info">
+                            <div class="avatar">${user.name[0]}</div>
+                            <div class="chat-user-details">
+                                <h3>${user.name}</h3>
+                                <div class="chat-user-status-main">${user.online ? '🟢 En ligne' : '⚫ Hors ligne'}</div>
+                            </div>
+                        </div>
+                        <div class="chat-actions">
+                            <button class="action-btn">📞</button>
+                            <button class="action-btn">📹</button>
+                            <button class="action-btn">⋮</button>
+                        </div>
+                    </div>
+
+                    <div class="messages-container" id="messagesContainer">
+                        <div class="date-separator"><span>Androany</span></div>
+                    </div>
+
+                    <div class="input-area">
+                        <button class="attach-btn">📎</button>
+                        <input type="text" class="message-input" placeholder="Soraty eto..." id="messageInput">
+                        <button class="send-btn" id="sendBtn">➤</button>
+                    </div>
+                `;
+                
+                loadMessages(chatId);
+                setupChatListeners();
+            });
+        }
+
+        function loadMessages(chatId) {
+            const container = document.getElementById('messagesContainer');
+            
+            if (messagesListener) messagesListener.off();
+            
+            messagesListener = database.ref('messages/' + chatId);
+            messagesListener.on('child_added', snapshot => {
+                const msg = snapshot.val();
+                addMessageToUI(msg);
+            });
+        }
+
+        function addMessageToUI(msg) {
+            const container = document.getElementById('messagesContainer');
+            const isSent = msg.senderId === currentUser.uid;
+            
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${isSent ? 'sent' : 'received'}`;
+            
+            const avatar = isSent ? currentUser.avatar : msg.senderName[0];
+            const time = formatTime(msg.timestamp);
+            
+            messageDiv.innerHTML = `
+                <div class="message-avatar">${avatar}</div>
+                <div class="message-content">
+                    <div class="message-bubble">${escapeHtml(msg.text)}</div>
+                    <div class="message-time">${time} ${isSent ? '✓✓' : ''}</div>
+                </div>
+            `;
+            
+            container.appendChild(messageDiv);
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function setupChatListeners() {
+            const input = document.getElementById('messageInput');
+            const sendBtn = document.getElementById('sendBtn');
+
+            input.addEventListener('keypress', e => {
+                if (e.key === 'Enter') sendMessage();
+            });
+
+            sendBtn.addEventListener('click', sendMessage);
+        }
+
+        async function sendMessage() {
+            const input = document.getElementById('messageInput');
+            const text = input.value.trim();
+
+            if (!text || !currentChatId) return;
+
+            const message = {
+                text: text,
+                senderId: currentUser.uid,
+                senderName: currentUser.name,
+                timestamp: firebase.database.ServerValue.TIMESTAMP
+            };
+
+            try {
+                await database.ref('messages/' + currentChatId).push(message);
+                await database.ref('chats/' + currentChatId + '/lastMessage').set({
+                    text: text,
+                    timestamp: firebase.database.ServerValue.TIMESTAMP
+                });
+                
+                input.value = '';
+            } catch (error) {
+                console.error('Send error:', error);
+                showToast('❌ Tsy afaka nandefa', 'error');
+            }
+        }
+
+        // ========== UTILITY FUNCTIONS ==========
+
+        function formatTime(timestamp) {
+            const date = new Date(timestamp);
+            const now = new Date();
+            const diff = now - date;
+            
+            if (diff < 86400000) {
+                return date.toLocaleTimeString('mg', { hour: '2-digit', minute: '2-digit' });
+            } else if (diff < 172800000) {
+                return 'Omaly';
+            } else {
+                return date.toLocaleDateString('mg', { month: 'short', day: 'numeric' });
+            }
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // Search functionality
+        document.addEventListener('DOMContentLoaded', () => {
+            const searchBox = document.getElementById('searchBox');
+            if (searchBox) {
+                searchBox.addEventListener('input', e => {
+                    const search = e.target.value.toLowerCase();
+                    document.querySelectorAll('.chat-item').forEach(item => {
+                        const name = item.querySelector('.chat-name').textContent.toLowerCase();
+                        item.style.display = name.includes(search) ? 'flex' : 'none';
+                    });
+                });
+            }
+        });
+    </script>
+</body>
+                                                                                      </html>
